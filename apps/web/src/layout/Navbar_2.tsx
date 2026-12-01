@@ -1,12 +1,11 @@
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../stores/authStore";
-// import { useNavigate } from "react-router-dom";
-// import { Button } from "@repo/ui/components/ui/Button";
-import { Bell, Search } from "lucide-react";
+import NavSearch from "../components/NavSearch";
+import NotificationBell from "../components/NotificationBell";
 export default function Navbar_2() {
   const navigate = useNavigate();
   const name = useAuthStore((s) => s.userName);
-  console.log("user name is : ", name);
+  const email = useAuthStore((s) => s.email);
   return (
     <>
       <div className="bg-background-color py-2 px-8 my-2 flex justify-between items-center w-full">
@@ -19,30 +18,14 @@ export default function Navbar_2() {
           >
             <span className="text-lg font-poppins font-bold cursor-pointer">QuizArena</span>
           </div>
-          <div className="hidden lg:flex items-center gap-1 bg-background-color-secondary px-4 py-2 rounded-full w-96 text-text-body-variant">
-            <span>
-              <Search className="w-4 h-4" />
-            </span>
-            <input
-              className="bg-transparent border-none outline-none text-sm w-full placeholder:text-[#504448]/50 py-2 px-2"
-              type="text"
-              placeholder="Search for quizzes, topics..."
-            />
-          </div>
+          <NavSearch />
         </div>
         <div className="flex items-center gap-6">
-          <button className="text-primary/70 hover:text-pink transition-colors duration-300 relative">
-            <span>
-              <Bell className="w-6 h-6" />
-            </span>
-            <span className="absolute top-0 right-0 w-2 h-2 bg-pink rounded-full border-2 border-white"></span>
-          </button>
+          <NotificationBell />
           <div className="flex gap-2">
             <div className="flex flex-col items-end">
               <span className="text-sm ">{name}</span>
-              <span className="text-xs text-[#504448]/50">
-                {name}@gmail.com
-              </span>
+              <span className="text-xs text-[#504448]/50">{email ?? ""}</span>
             </div>
             <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-gray-200 text-xl">
               <img
@@ -57,9 +40,3 @@ export default function Navbar_2() {
     </>
   );
 }
-
-//  <img
-//             src="https://i.pravatar.cc/150?img=3"
-//             alt=""
-//             className="rounded-full w-10 h-10 mr-2"
-//           />

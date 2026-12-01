@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import QuizCard from "@repo/ui/components/ui/QuizCard";
-import { useGetSavedQuizzes } from "../../queries/reactQueries";
+import { useGetSavedQuizzes, useToggleSave } from "../../queries/reactQueries";
 import { useNavigate } from "react-router-dom";
 import useShowLoader from "../../hooks/useShowLoader";
 import QuizCardSkeleton from "../LoadingComponents/CardSkeleton";
@@ -12,6 +12,7 @@ export default function SavedQuizzes() {
   const setError = useErrorStore((s) => s.setError);
   const query = useGetSavedQuizzes(); // fetch all saved quizzes
   const { isLoading, data, error } = useShowLoader(query, 500);
+  const toggleSave = useToggleSave(); // un-bookmark from this page
 
   // if query is in loading state
   if (isLoading) {
@@ -57,8 +58,15 @@ export default function SavedQuizzes() {
               <>
                 {/* if there is quiz available  */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                  {data.map((quiz, index) => (
-                    <QuizCard key={index} quiz={quiz} navigation={navigation} />
+                  {data.map((quiz) => (
+                    <QuizCard
+                      key={quiz.id}
+                      quiz={quiz}
+                      navigation={navigation}
+                      onToggleSave={(quizId, save) =>
+                        toggleSave.mutate({ quizId, save })
+                      }
+                    />
                   ))}
                 </div>
               </>

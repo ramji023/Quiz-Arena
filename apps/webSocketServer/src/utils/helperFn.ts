@@ -1,6 +1,6 @@
 import { QUESTION_SENT, QUIZ_COMPLETED } from "../events";
 import Game from "../Game";
-import { createPlayer } from "../models/game";
+import { finishSession } from "../models/game";
 import { Quiz, QuizData, type PlayersData } from "../types";
 import User from "../User";
 import { v4 as uuidv4 } from "uuid";
@@ -53,16 +53,8 @@ export async function sendNextQuestion(game: Game) {
       });
       // console.log(data);
       game.broadcasting(data); // broadcast message to everyone
-      // now save player data into database
-      const jsonData = {
-        hostId: game.hostedQuizId,
-        players: Array.from(game.players.values()).map((p) => ({
-          playerId: p.id,
-          name: p.fullName,
-          score: p.score as number,
-        })),
-      };
-      await savePlayerScoresToDB(jsonData);
+      // now save player results into database and close the session
+      await endGame(game, true);
       return;
     }
     // if that questionIndex exist in quizData.questions
@@ -118,26 +110,33 @@ export function findQuestion(quiz: Quiz, id: string) {
 //   if(question.options)
 // }
 
-type playerData = {
-  hostId: string;
-  players: {
-    playerId: string;
-    name: string;
-    score: number;
-  }[];
-};
-// save player scores to database
-async function savePlayerScoresToDB(playersData: playerData) {
-  try {
-    playersData.players.map((p) =>
-      createPlayer({ hostId: playersData.hostId, player: p })
-    );
-  } catch (error) {
-    console.log(error);
+/*
+ * save results + mark the session ended (once per game), then let the
+ * GameManager free the game from memory
+ * completed = false when the host left before the last question
+ */
+export async function endGame(game: Game, completed: boolean) {
+  if (game.resultsSaved) return;
+  game.resultsSaved = true;
+  if (game.questionTimer) {
+    clearTimeout(game.questionTimer);
+    game.questionTimer = null;
   }
+  if (game.hostedQuizId) {
+    await finishSession({
+      hostedQuizId: game.hostedQuizId,
+      completed,
+      players: Array.from(game.players.values()).map((p) => ({
+        playerId: p.id,
+        name: p.fullName,
+        score: p.score ?? 0,
+        correctAnswers: p.correctAnswers,
+        answeredCount: p.answeredQuestions.size,
+      })),
+    });
+  }
+  game.onFinished?.();
 }
-
-
 
 export function getClientIp(req: any) {
   const xff = req.headers["x-forwarded-for"];

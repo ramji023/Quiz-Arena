@@ -20,6 +20,7 @@ export default function ProtectedRoute() {
           token: response.data.token,
           id: response.data.id,
           userName: response.data.userName,
+          email: response.data.email ?? null,
         });
       }
     } catch (error) {

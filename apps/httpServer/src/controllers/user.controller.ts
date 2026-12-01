@@ -74,7 +74,8 @@ export async function login(req: Request, res: Response) {
   const user = await findUserByEmail(cleanEmail);
 
   // if user is not signed up then throw custom error ("User is not registered")
-  if (!user) {
+  // the system account (owner of generated arenas) can never log in
+  if (!user || user.role === "system") {
     throw new ApiError("User is not registered", 404);
   }
   // console.log("existed user : ", user); // log existed user details
@@ -95,6 +96,7 @@ export async function login(req: Request, res: Response) {
     token: accessToken,
     id: user.id,
     userName: user.username,
+    email: user.email,
     msg: "user has successfully logged into account.",
   });
 }
@@ -153,6 +155,7 @@ export async function refreshedToken(req: Request, res: Response) {
       token: accessToken,
       id: userData.id,
       userName: userData.username,
+      email: userData.email,
       msg: "token is refreshed successfully",
     });
   }

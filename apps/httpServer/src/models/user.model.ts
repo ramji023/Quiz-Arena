@@ -27,7 +27,13 @@ export async function findUserByEmail(email: string) {
   try {
     return await prisma.user.findUnique({
       where: { email: email },
-      select: { id: true, username: true, email: true, password: true },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        password: true,
+        role: true,
+      },
     });
   } catch (err) {
     console.log(err);

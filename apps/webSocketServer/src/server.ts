@@ -8,17 +8,25 @@ const wss = new WebSocket.Server({ port: 3001 }); // create a new websocket serv
 
 // make sure prisma is connected
 import { prisma } from "@repo/database";
-import { createHostedQuizEntry } from "./models/game";
+import { endStaleSessions, STALE_SESSION_HOURS } from "./models/game";
 import { getClientIp } from "./utils/helperFn";
 async function testPrismaConnection() {
   try {
     await prisma.$queryRaw`SELECT 1;`;
     console.log("prisma connected successfully");
+    // games live in memory: anything still "live" from before this start can't resume
+    await endStaleSessions(0);
   } catch (error) {
     console.error("prisma connection failed:", error);
   }
 }
 testPrismaConnection();
+
+// safety net: close sessions that stayed "live" for hours (e.g. a crash mid-game)
+setInterval(
+  () => endStaleSessions(STALE_SESSION_HOURS),
+  30 * 60 * 1000
+).unref();
 
 // create new instance of game manager
 const newGameManager = new GameManager();

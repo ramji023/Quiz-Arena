@@ -7,6 +7,7 @@ import useShowLoader from "../../hooks/useShowLoader";
 import QuizSkeleton from "../LoadingComponents/QuizSkeleton";
 import useErrorStore from "../../stores/errorStore";
 import ErrorPage from "../ErrorPages/ErrorPage";
+import StarRating from "../../components/StarRating";
 
 export default function Quiz() {
   const navigate = useNavigate();
@@ -67,6 +68,15 @@ export default function Quiz() {
               <p className="text-pink font-semibold">
                 {data.createdBy.username}
               </p>
+            </div>
+            <div className="-mt-6 mb-10">
+              <StarRating
+                quizId={data.id}
+                ratingAvg={data.ratingAvg}
+                ratingCount={data.ratingCount}
+                myRating={data.myRating}
+                canRate={!data.isOwner}
+              />
             </div>
             <div>
               <button

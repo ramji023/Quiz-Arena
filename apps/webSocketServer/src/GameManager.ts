@@ -3,6 +3,7 @@ import WebSocket from "ws"; // import WebSocket library
 import User from "./User"; // import User class
 import {
   addIdToQuestion,
+  endGame,
   findQuestion,
   sendJson,
   sendNextQuestion,
@@ -10,6 +11,7 @@ import {
 } from "./utils/helperFn";
 import {
   ANSWER_CHECKED,
+  ERROR,
   GAME_PIN,
   HOST_LEFT,
   HOST_RECONNECT_FAILED,
@@ -20,7 +22,10 @@ import {
   RECONNECT_MSG,
   RECONNECT_PLAYER,
 } from "./events"; // import events types
-import { createHostedQuizEntry } from "./models/game";
+import { createHostedQuizEntry, loadQuizForHosting } from "./models/game";
+
+// how long a finished game stays in memory
+const FINISHED_GAME_TTL_MS = 5 * 60 * 1000;
 
 // GameManager class to manage all games and users
 export default class GameManager {
@@ -49,6 +54,11 @@ export default class GameManager {
       // initialize new game
       const game = new Game(user, themeId); // start a new game
       this.games.set(game.gameId, game); // store game in global gameManager games property
+      // after the game ends, keep it a few minutes (late reconnects can still
+      // see the final leaderboard), then free the memory
+      game.onFinished = () => {
+        setTimeout(() => this.forgetGame(game), FINISHED_GAME_TTL_MS);
+      };
       //  console .log("host user :", user);
       //   console.log("host game : ", game);
       ws.send(
@@ -79,6 +89,18 @@ export default class GameManager {
     }
   }
 
+  // remove a finished game and its players from memory
+  forgetGame(game: Game) {
+    if (this.games.get(game.gameId) !== game) return; // already removed
+    this.games.delete(game.gameId);
+    for (const player of game.players.values()) this.users.delete(player.id);
+    // the host's User entry is shared across their games; drop it only if unused
+    const hostStillPlaying = [...this.games.values()].some(
+      (g) => g.host.id === game.host.id
+    );
+    if (!hostStillPlaying) this.users.delete(game.host.id);
+  }
+
   // check if that gameId exist or not if yes then return Game object
   checkGameId(id: string) {
     const game = this.games.get(id);
@@ -103,25 +125,36 @@ export default class GameManager {
       // console.log(user);
       // console.log(game);
       // if quiz data sended by host
-      if (game && user && game.host.id === user.id) {
+      // only once per game: a second send-quiz would create a second session
+      if (game && user && game.host.id === user.id && !game.quizData) {
+        // load the quiz from the database (not from the client) so questions,
+        // answers and points can't be altered on the way
+        const quiz = await loadQuizForHosting(parsedMessage.data.quiz?.id);
+        if (!quiz || quiz.questions.length === 0) {
+          user.socket.send(
+            sendJson(ERROR, "This quiz can't be hosted (not found or empty)")
+          );
+          return;
+        }
         // store quiz data into game
-        // console.log("quiz data from client side : ", parsedMessage.data.quiz);
-        game.quizData = addIdToQuestion(parsedMessage.data.quiz);
+        game.quizData = addIdToQuestion(quiz);
+
+        // save hostedQuiz entry (status "live" + snapshot of total points/questions)
+        const result = await createHostedQuizEntry({
+          quiz_id: quiz.id,
+          hostId: user.id,
+          totalPoints: quiz.questions.reduce((sum, q) => sum + q.points, 0),
+          totalQuestions: quiz.questions.length,
+        });
+        if (result) {
+          game.hostedQuizId = result.id;
+        }
+
         game.gameStatus = "ready";
         const data = sendJson(QUIZ_READY, "quizz is ready", {
           gameStatus: game.gameStatus,
         });
         game.broadcasting(data);
-
-        // call the database and save hostedQuiz data in hostedQuizzes table
-        const result = await createHostedQuizEntry({
-          quiz_id: parsedMessage.data.quiz.id,
-          hostId: user.id,
-        });
-        if (result) {
-          game.hostedQuizId = result.id;
-        }
-        // console.log("result after performing query ", result);
       }
     }
 
@@ -129,7 +162,8 @@ export default class GameManager {
     if (parsedMessage.type === "start-game") {
       const user = this.checkUserId(parsedMessage.data.userId);
       const game = this.checkGameId(parsedMessage.data.gameId);
-      if (user && game) {
+      // only the host can start, and only once (a second start would run two timers)
+      if (user && game && game.host.id === user.id && game.gameStatus === "ready") {
         // console.log("quiz data on start-game event : ", game.quizData);
         // console.log(
         //   "quiz index on start-game event : ",
@@ -145,13 +179,21 @@ export default class GameManager {
       // console.log("store into send-response event");
       const user = this.checkUserId(parsedMessage.data.userId);
       const game = this.checkGameId(parsedMessage.data.gameId);
-      if (user && game && game.quizData && user.score !== undefined) {
+      const questionId: string = parsedMessage.data.questionId;
+      if (
+        user &&
+        game &&
+        game.quizData &&
+        user.score !== undefined &&
+        game.players.get(user.id) === user && // must be a player of this game
+        game.gameStatus === "start" &&
+        questionId === game.currentQuestionId() && // only the question on screen
+        !user.answeredQuestions.has(questionId) // one answer per question
+      ) {
+        user.answeredQuestions.add(questionId);
         // console.log("store into send-response condition");
         // find question by questionId
-        const validQuestion = findQuestion(
-          game.quizData,
-          parsedMessage.data.questionId
-        );
+        const validQuestion = findQuestion(game.quizData, questionId);
         // console.log(
         //   "valid question data on send-response event : ",
         //   validQuestion
@@ -169,6 +211,7 @@ export default class GameManager {
           // if selected option is correct then add score to that player
           if (validQuestion.options[findIndex]?.isCorrect) {
             user.score += validQuestion.points; //  add points to that player score
+            user.correctAnswers += 1;
             // now send the message to that user to notify wheather he choose correct option or not
             user.socket.send(
               JSON.stringify({
@@ -238,7 +281,10 @@ export default class GameManager {
                 "Host left the game."
               );
               game.broadcasting(data); // broadcast this message to everyone
-              this.games.delete(game.gameId);
+              // keep the scores played so far and close the session
+              const completed = game.gameStatus === "end";
+              game.gameStatus = "end";
+              endGame(game, completed).finally(() => this.forgetGame(game));
             }
           }, 12000);
         } else if (game.players.get(user.id)) {

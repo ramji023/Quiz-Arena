@@ -259,3 +259,225 @@
 
 
 
+
+
+
+
+
+ {/* question card  */}
+          <article className="group relative bg-white rounded-2xl p-8 shadow-sm border border-transparent hover:border-[#fc2e9d]/10 transition-all">
+            <div className="absolute right-4 top-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <button className="p-2 text-[#504448] hover:text-primary hover:bg-[#eae8df] rounded-lg transition-colors">
+                <span>
+                  <Copy />
+                </span>
+              </button>
+              <button className="p-2 text-[#504448] hover:text-primary hover:bg-[#eae8df] rounded-lg transition-colors">
+                <span>
+                  <Trash2 />
+                </span>
+              </button>
+            </div>
+            <div className="grid md:grid-cols-12 gap-6 items-start">
+              <div className="md:col-span-1">
+                <div className="w-10 h-10 rounded-xl bg-[#e7e3ce] flex items-center justify-center font-brand font-black text-primary">
+                  01
+                </div>
+              </div>
+              <div className="md:col-span-8">
+                <input
+                  placeholder="Enter your question here..."
+                  className="w-full bg-transparent border-b-2 border-[#eae8df] focus:outline-[#fc2a9d] focus:ring-0 px-0 py-2 text-lg font-medium placeholder:text-[#504448]/30 transition-all"
+                ></input>
+              </div>
+              <div className="md:col-span-3">
+                <div className="flex items-center gap-3 bg-[#f6f4eb] px-4 py-2 rounded-xl">
+                  <span className="text-[#504448]">
+                    <Zap />
+                  </span>
+                  <input
+                    type="text"
+                    className="w-full bg-transparent border-0 focus:ring-0 p-0 text-sm font-bold text-primary"
+                  />
+                  <span className="text-[10px] font-black uppercase text-[#504448]/40">
+                    pts
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="mt-8 space-y-3">
+              {/* //options  */}
+              <div className="flex items-center gap-4 group/option">
+                <div className="relative flex items-center justify-center">
+                  <input
+                    // checked
+                    type="radio"
+                    className="w-5 h-5 accent-[#fc2e9d] border-outline-variant focus:ring-pink bg-[#f6f4eb] cursor-pointer"
+                  />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Add option..."
+                  className="flex-1 bg-[#f6f4eb] outline-none border-0 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-[#ffd9e4] group-hover/option:bg-[#f0eee5] transition-colors"
+                />
+              </div>
+            </div>
+          </article>
+
+
+
+
+<---------------------------------------------------------- ai-quiz builder button ------------------------------------------------------->
+
+<Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              navigate("/home/ai-quiz");
+            }}
+          >
+            Use Ai-Quiz Builder <Plus className="w-4 h-4" />
+          </Button>
+
+
+
+ {/* first common heading  */}
+        <div className="flex flex-row-reverse justify-between">
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              navigate("/home/ai-quiz");
+            }}
+          >
+            Use Ai-Quiz Builder <Plus className="w-4 h-4" />
+          </Button>
+        </div>
+        <form onSubmit={handleSubmit(onSubmit)}>
+          <AutoSave control={control} />
+          <div className="p-6">
+            <div className="flex justify-evenly items-center">
+              <Button
+                variant="primary"
+                type="button"
+                size="sm"
+                onClick={() =>
+                  append({
+                    question: "",
+                    options: Array(4)
+                      .fill(null)
+                      .map(() => ({ text: "", isCorrect: false })),
+                    points: 0,
+                  })
+                }
+              >
+                Add Question <Plus className="w-4 h-4" />
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                type="submit"
+                onClick={() => {}}
+                loading={quizCreation.isPending}
+              >
+                Save Quiz <Save className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+        </form>
+
+
+
+
+
+         {/* Header with Back + Play buttons */}
+        <div className="flex items-center justify-between mb-6">
+          <div
+            onClick={() => navigate("/home")}
+            className="flex items-center justify-center w-10 h-10 rounded-full cursor-pointer hover:bg-bg transition"
+          >
+            <MoveLeft size={30} strokeWidth={1.5} />
+          </div>
+
+          <Button
+            variant="primary"
+            size="md"
+            onClick={() => {
+              setSelectedQuiz(data);
+            }}
+          >
+            Play
+            <Triangle className="rotate-90" size={15} />
+          </Button>
+        </div>
+
+        {/* Main Content */}
+        <div className="flex flex-col justify-center items-center">
+          {/* Title & Description */}
+          <div className="mb-4 text-center">
+            <h1 className="text-2xl font-bold mb-1">{data.title}</h1>
+            <p className="text-gray-600 break-words text-sm max-w-xl">
+              {data.description}
+            </p>
+          </div>
+
+          {/* Quiz Metadata */}
+          <div className="flex flex-wrap justify-center items-center gap-6 mb-10 text-gray-700 text-sm">
+            <div className="flex items-center gap-2">
+              <User size={16} />{" "}
+              <span>
+                Created by: <strong>{data.createdBy.username}</strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <ListChecks size={16} />{" "}
+              <span>
+                Questions: <strong>{data.questions.length}</strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              <Star size={16} className="text-yellow-500 fill-yellow-500" />
+              <span>4.8 / 5</span>
+            </div>
+          </div>
+
+          {/* Questions */}
+          <div className="space-y-6 w-full max-w-2xl">
+            {data.questions.map((q, index) => (
+              <div key={index} className="border-l-4 border-pink-300 pl-4">
+                <h2 className="font-semibold text-lg mb-2 flex flex-wrap justify-between items-center gap-2">
+                  <span className="flex-1 min-w-0 break-words">
+                    {index + 1}. {q.question}
+                  </span>
+                  <span className="text-xs font-extralight text-gray-500 whitespace-nowrap">
+                    (points: {q.points})
+                  </span>
+                </h2>
+
+                <ul className="space-y-1">
+                  {q.options.map((option, i) => {
+                    return (
+                      <li
+                        key={i}
+                        className={`flex items-center gap-2 ${
+                          option.isCorrect
+                            ? "text-pink-700 font-medium"
+                            : "text-gray-700"
+                        }`}
+                      >
+                        <span>{option.text}</span>
+                        {option.isCorrect && (
+                          <span className="text-pink-600">✔</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+
+
+
+        

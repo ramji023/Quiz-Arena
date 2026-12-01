@@ -9,9 +9,12 @@ import AutoSave from "./AutoSave";
 import { useAuthStore } from "../../stores/authStore";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../utils/axiosInterceptor";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import useErrorStore from "../../stores/errorStore";
 import useSuccessStore from "../../stores/SuccessStore";
+import { useGetQuiz } from "../../queries/reactQueries";
+import QuizSkeleton from "../LoadingComponents/QuizSkeleton";
+import ErrorPage from "../ErrorPages/ErrorPage";
 export default function QuizCreation() {
   const reactQuery = useQueryClient();
   const navigate = useNavigate();
@@ -19,18 +22,34 @@ export default function QuizCreation() {
   const quizData: QuizFormState = location.state; // check if we got the quiz data successfully from Ai-server
   const setError = useErrorStore((s) => s.setError); // function to set the error
   const setMessage = useSuccessStore((s) => s.setMessage); // function to set the success message
-  // mutattion to send quiz data to server
+
+  // edit mode: /home/edit-quiz/:quizId
+  const { quizId: editQuizId } = useParams();
+  const isEdit = !!editQuizId;
+  const existingQuiz = useGetQuiz(editQuizId);
+
+  // mutattion to send quiz data to server (create or update)
   const quizCreation = useMutation({
     mutationFn: async (data: QuizFormState) => {
-      const response = await api.post("/api/v1/quiz/createQuiz", data);
+      const response = isEdit
+        ? await api.put(`/api/v1/quiz/${editQuizId}`, data)
+        : await api.post("/api/v1/quiz/createQuiz", data);
       return response.data;
     },
     onSuccess: (data) => {
-      console.log("response data from quiz creation : ", data);
-      setMessage("You have created Quiz Successfully.");
-      // navigate to that created quiz page
+      setMessage(
+        isEdit
+          ? "Your quiz has been updated."
+          : "You have created Quiz Successfully.",
+      );
+      // refresh every list that shows quizzes
+      for (const key of ["Quizzes", "library", "myQuizzes", "overview", "savedQuizzes"]) {
+        reactQuery.invalidateQueries({ queryKey: [key] });
+      }
+      reactQuery.invalidateQueries({ queryKey: [data.quizId, "quiz"] });
+      // navigate to that quiz page
       navigate(`/home/quiz/${data.quizId}`);
-      reactQuery.invalidateQueries({ queryKey: ["Quizzes"] }); // invalidate react query (fetch all quizzes)
+      if (!isEdit) localStorage.removeItem("quiz-draft");
       reset();
     },
     onError: (err: Error | any) => {
@@ -101,6 +120,22 @@ export default function QuizCreation() {
     }
   }, [quizData, reset]);
 
+  // edit mode: fill the form with the existing quiz once it's loaded
+  const loadedQuiz = existingQuiz.data;
+  useEffect(() => {
+    if (!isEdit || !loadedQuiz?.isOwner) return;
+    reset({
+      title: loadedQuiz.title,
+      description: loadedQuiz.description,
+      difficulty: loadedQuiz.difficulty as QuizFormState["difficulty"],
+      quiz: loadedQuiz.questions.map((q) => ({
+        question: q.question,
+        points: q.points,
+        options: q.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect })),
+      })),
+    });
+  }, [isEdit, loadedQuiz, reset]);
+
   // define useFieldArray to add/remove dynamic input field using react-hook-form
   const { fields, append, remove } = useFieldArray({
     control,
@@ -113,12 +148,30 @@ export default function QuizCreation() {
     quizCreation.mutate(data); //  call quizCreation mutation and send quiz data to server
   }
 
+  // edit mode: wait for the quiz, and only its owner may edit it
+  const editBlocked =
+    isEdit && !!(existingQuiz.error || (loadedQuiz && !loadedQuiz.isOwner));
+  useEffect(() => {
+    if (!editBlocked) return;
+    setError(
+      "page",
+      existingQuiz.error ? "Server Error" : "Not Allowed",
+      existingQuiz.error
+        ? "Something went wrong while loading this quiz"
+        : "You can only edit quizzes you created",
+    );
+  }, [editBlocked, existingQuiz.error, setError]);
+
+  if (isEdit && existingQuiz.isLoading) return <QuizSkeleton />;
+  if (editBlocked) return <ErrorPage />;
+
   return (
     <>
       <div className="text-text-body">
-        <Intro />
+        <Intro isEdit={isEdit} />
         <form onSubmit={handleSubmit(onSubmit)}>
-          <AutoSave control={control} />
+          {/* drafts are only for new quizzes */}
+          {!isEdit && <AutoSave control={control} />}
 
           {/* general info box  */}
           <section className="bg-white rounded-2xl p-8 shadow-sm hover:shadow-md transition-shadow">
@@ -181,7 +234,7 @@ export default function QuizCreation() {
                 Questions List
               </h4>
               <span className="text-xs font-bold text-[#504448] bg-[#f0eee5] px-3 py-1 rounded-full uppercase tracking-widest">
-                2 Questions Added
+                {fields.length} Question{fields.length === 1 ? "" : "s"} Added
               </span>
             </div>
 
@@ -226,19 +279,35 @@ export default function QuizCreation() {
             <div className="max-w-4xl mx-auto px-6 py-5 flex items-center justify-between">
               <div className="hidden sm:block">
                 <p className="text-xs font-bold text-[#504448] uppercase tracking-widest">
-                  Auto saved 2 min ago
+                  {isEdit ? "Editing your quiz" : "Auto saved 2 min ago"}
                 </p>
               </div>
               <div className="flex items-center gap-4 w-full sm:w-auto">
-                <button className="flex-1 sm:flex-none px-8 py-3.5 rounded-3xl bg-primary text-[#e7e3ce] font-bold text-sm hover:bg-[#1f0113] transition-all">
-                  <span>Save as Draft</span>
-                </button>
+                {isEdit ? (
+                  <button
+                    type="button"
+                    onClick={() => navigate(-1)}
+                    className="flex-1 sm:flex-none px-8 py-3.5 rounded-3xl bg-primary text-[#e7e3ce] font-bold text-sm hover:bg-[#1f0113] transition-all"
+                  >
+                    <span>Cancel</span>
+                  </button>
+                ) : (
+                  <button className="flex-1 sm:flex-none px-8 py-3.5 rounded-3xl bg-primary text-[#e7e3ce] font-bold text-sm hover:bg-[#1f0113] transition-all">
+                    <span>Save as Draft</span>
+                  </button>
+                )}
                 <button
                   type="submit"
-                  // loading={quizCreation.isPending}
-                  className="flex-1 sm:flex-none px-10 py-3.5 rounded-3xl bg-pink text-white font-bold text-sm shadow-lg shadow-[#fc2e9d]/20 hover:scale-[1.02] active:scale-95 transition-all"
+                  disabled={quizCreation.isPending}
+                  className="flex-1 sm:flex-none px-10 py-3.5 rounded-3xl bg-pink text-white font-bold text-sm shadow-lg shadow-[#fc2e9d]/20 hover:scale-[1.02] active:scale-95 transition-all disabled:opacity-60 disabled:hover:scale-100"
                 >
-                  <span>Create Quiz</span>
+                  <span>
+                    {isEdit
+                      ? quizCreation.isPending
+                        ? "Saving..."
+                        : "Save Changes"
+                      : "Create Quiz"}
+                  </span>
                 </button>
               </div>
             </div>
@@ -285,17 +354,18 @@ const InputBoxVariant = React.forwardRef<HTMLInputElement, InputProp>(
 
 InputBox.displayName = "InputBox";
 
-function Intro() {
+function Intro({ isEdit = false }: { isEdit?: boolean }) {
   return (
     <>
       <section className="relative overflow-hidden rounded-2xl bg-primary p-10 text-[#ece3ce] mb-12 mt-5">
         <div className="relative z-10 max-w-xl">
           <h1 className="text-3xl font-logo-secondary font-bold mb-3">
-            The Arena Awaits
+            {isEdit ? "Sharpen Your Arena" : "The Arena Awaits"}
           </h1>
           <p className="text-[#b07993] text-lg leading-relaxed">
-            Craft your intellectual challenge. Balance rigor with curiosity to
-            engage your challengers in the ultimate battle of wits.
+            {isEdit
+              ? "Refine your questions and answers. Changes apply to future sessions; past results stay as they were."
+              : "Craft your intellectual challenge. Balance rigor with curiosity to engage your challengers in the ultimate battle of wits."}
           </p>
         </div>
       </section>

@@ -9,41 +9,31 @@ import {
 } from "lucide-react";
 
 interface QuizPropType {
+  id: string;
   title: string;
+  description?: string;
   difficulty: "easy" | "medium" | "hard";
   thumbnails: string;
-  id: string;
+  playersCount?: number;
+  ratingAvg?: number;
+  ratingCount?: number;
+  isSaved?: boolean;
   _count: {
     questions: number;
   };
-  hostedQuizzes: {
-    _count: {
-      players: number;
-    };
-  }[];
 }
 export default function MyQuizCard({
   quiz,
   navigation,
+  onEdit,
 }: {
   quiz: QuizPropType;
-  navigation: (id: string) => void;
+  navigation: (id: string) => void; // See Details
+  onEdit?: (id: string) => void;
 }) {
-  // calculate number of players
-  function calculatePlayers(
-    allPlayer: {
-      _count: {
-        players: number;
-      };
-    }[],
-  ) {
-    let sum = 0;
-    for (const p of allPlayer) {
-      sum += p._count.players;
-    }
-    return sum;
-  }
-  const players = calculatePlayers(quiz.hostedQuizzes);
+  const players = quiz.playersCount ?? 0;
+  const difficultyLabel =
+    quiz.difficulty.charAt(0).toUpperCase() + quiz.difficulty.slice(1);
   return (
     <>
       <div className="bg-[#ffffff] rounded-xl hover:shadow-[0_20px_50px_rgba(59,20,42,0.08)] overflow-hidden cursor-pointer transition-all duration-300 group">
@@ -60,16 +50,15 @@ export default function MyQuizCard({
               quiz.difficulty === "medium" ? "bg-primary text-white/90" : ""
             } ${quiz.difficulty === "hard" ? "bg-pink text-white/90" : ""}`}
           >
-            Easy
+            {difficultyLabel}
           </div>
         </div>
         <div className="px-6 py-4">
           <h3 className="text-lg font-bold text-primary mb-2 truncate">
             {quiz.title}
           </h3>
-          <p className="text-[#504448]/70 text-sm mb-6">
-            Test your knowledge on 21st-century skyscrapers and sustainable
-            design.
+          <p className="text-[#504448]/70 text-sm mb-6 line-clamp-2 min-h-[2.5rem]">
+            {quiz.description}
           </p>
           <div className="flex justify-between text-[#3b142a]/60 text-sm font-medium mb-3">
             <div className="flex items-center gap-1">
@@ -88,20 +77,33 @@ export default function MyQuizCard({
               <span>{players === 0 ? "No" : players} Players</span>
             </div>
 
-            <span className="flex gap-1 items-center ">
+            <span
+              className="flex gap-1 items-center "
+              title={
+                quiz.ratingCount
+                  ? `${quiz.ratingCount} rating${quiz.ratingCount === 1 ? "" : "s"}`
+                  : "No ratings yet"
+              }
+            >
               <StarIcon className="w-3.5 h-3.5 fill-yellow-500 stroke-yellow-500" />{" "}
-              4.8
+              {quiz.ratingCount ? quiz.ratingAvg?.toFixed(1) : "New"}
             </span>
           </div>
 
           <div className="flex gap-2 ">
-            <button className="bg-[#f0eee5] flex-1 hover:bg-[#e4e3da] text-primary flex items-center justify-center gap-2  py-2.5 rounded-lg text-xs font-bold transition-colors active:scale-95">
+            <button
+              type="button"
+              onClick={() => onEdit?.(quiz.id)}
+              className="bg-[#f0eee5] flex-1 hover:bg-[#e4e3da] text-primary flex items-center justify-center gap-2  py-2.5 rounded-lg text-xs font-bold transition-colors active:scale-95">
               <span>
                 <Edit className="w-4 h-4" />
               </span>{" "}
               Edit
             </button>
-            <button className="bg-primary flex-1 hover:opacity-90 text-white flex items-center justify-center  gap-2  py-2.5 rounded-lg font-label text-xs font-bold transition-colors active:scale-95">
+            <button
+              type="button"
+              onClick={() => navigation(quiz.id)}
+              className="bg-primary flex-1 hover:opacity-90 text-white flex items-center justify-center  gap-2  py-2.5 rounded-lg font-label text-xs font-bold transition-colors active:scale-95">
               <span>
                 <Play className="w-4 h-4" />
               </span>

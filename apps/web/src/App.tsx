@@ -19,6 +19,10 @@ import YourQuizzes from "./pages/Quizzes/YourQuizzes";
 import HostedQuizzes from "./pages/hosted_quizzes/HostedQuizzes";
 import QuizResults from "./pages/hosted_quizzes/HostQuiz";
 import Leaderboard from "./pages/playerGame/LeaderBoard";
+import PublicProfile from "./pages/profile/PublicProfile";
+import SharedResults from "./pages/hosted_quizzes/SharedResults";
+import ArenasPage from "./pages/arenas/ArenasPage";
+import LeaguesPage from "./pages/leagues/LeaguesPage";
 export default function App() {
   return (
     <>
@@ -33,6 +37,10 @@ export default function App() {
               component
               <Route path="login" element={<Login />} /> // show login component
             </Route>
+            {/* public profile: anyone can view a creator's library */}
+            <Route path="u/:userId" element={<PublicProfile />} />
+            {/* shared session analytics: read-only, no login */}
+            <Route path="results/:token" element={<SharedResults />} />
           </Route>
           <Route element={<ProtectedRoute />}>
             <Route path="/home" element={<Layout_2 />}>
@@ -46,11 +54,23 @@ export default function App() {
               hosted quizzes
               <Route path="hostquiz/:quizId" element={<QuizResults />} /> //
               show whole data of any specific hosted quiz
-              <Route path="create-quiz" element={<QuizCreation />} /> //
-              create-quiz page
+              <Route
+                path="create-quiz"
+                element={<QuizCreation key="create" />}
+              />{" "}
+              {/* create-quiz page */}
+              <Route
+                path="edit-quiz/:quizId"
+                element={<QuizCreation key="edit" />}
+              />{" "}
+              {/* edit an existing quiz (owner only) */}
               <Route path="ai-quiz" element={<AiQuiz />} /> // create Ai-Quiz
               <Route path="quiz/:quizId" element={<Quiz />} /> // specific quiz
               page
+              <Route path="leagues" element={<LeaguesPage />} />{" "}
+              {/* creator leagues */}
+              <Route path="arenas" element={<ArenasPage />} />{" "}
+              {/* all weekly featured arenas */}
               <Route path="themes" element={<ThemesPage />} /> // show all
               themes cards
             </Route>

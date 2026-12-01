@@ -6,10 +6,10 @@ import {
   allSavedQuizzes,
   allYourQuizzes,
   createNewQuiz,
-  findHostQuizById,
   findQuizById,
   getAllQuizs,
 } from "../models/quiz.model"; // import quiz model functions to interact with database
+import { quizUserState } from "../models/library.model";
 import quizGenerator from "../utils/quizGenerator"; // import quiz generator utility function
 import { cleanJson } from "../utils/helperFun"; // import cleanJson helper function
 import {
@@ -113,9 +113,12 @@ export async function getSingleQuiz(req: Request, res: Response) {
   if (!quiz) {
     throw new ApiError("Something went wrong while fetching quiz", 404);
   }
+  // add the current user's rating / bookmark state
+  const { userId, ...rest } = quiz;
+  const userState = await quizUserState(req.user, quiz.id);
   // if quiz is found return success response to the client
   return res.json({
-    data: quiz,
+    data: { ...rest, ...userState, isOwner: userId === req.user },
     message: "Quiz data has been fetched successfully",
   });
 }
@@ -132,29 +135,6 @@ export async function getAllHostedQuizzes(req: Request, res: Response) {
   return res.json({
     data: hostedQuizzes,
     message: "Fetch all your hosted Quizzes",
-  });
-}
-
-//controller function to get single hosted quiz data by id
-export async function getSingleHostQuiz(req: Request, res: Response) {
-  const hostQuizId = req.params.quizId; // store host quiz id
-
-  // if host quiz id is not provided then throw custom error
-  if (!hostQuizId) {
-    throw new ApiError("Host Quiz id is not provided", 400);
-  }
-  // if host quiz id is provided then call model function to get all data
-  const hostQuizData = await findHostQuizById(hostQuizId);
-
-  // if hostQuizData is null then throw custom error
-  if (!hostQuizData) {
-    throw new ApiError("Host Quiz Id is invalid", 400);
-  }
-
-  // if hostQuizData is not null then return success response
-  return res.json({
-    data: hostQuizData,
-    message: "Host Quiz data has been successfully fetched.",
   });
 }
 

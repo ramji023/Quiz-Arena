@@ -24,7 +24,7 @@ export default function Login() {
     onSuccess: (data) => {
       // console.log("response from login endpoint ", data);
       setIsAuthenticate(true);
-      setToken(data.token, data.id, data.userName);
+      setToken(data.token, data.id, data.userName, data.email);
       navigate("/home");
       setMessage("Welcome back to Quizarena !");
     },

@@ -16,6 +16,8 @@ export default class Game {
   gameStatus :  "waiting" | "ready" | "start" | "end"
   hostDisconnected: boolean;
   hostReconnectTimeout: NodeJS.Timeout | null;
+  resultsSaved: boolean; // results written to the database (only once)
+  onFinished: (() => void) | null; // set by GameManager to clean up memory
   //when host initialize a game
   constructor(host: User, themeId: string) {
     this.gameId = uuidv4();
@@ -30,6 +32,16 @@ export default class Game {
     this.gameStatus = "waiting";
     this.hostDisconnected = false;
     this.hostReconnectTimeout = null;
+    this.resultsSaved = false;
+    this.onFinished = null;
+  }
+
+  // the question players may answer right now (the last one sent)
+  currentQuestionId(): string | null {
+    if (!this.quizData || !this.currentQuestionIndex) return null;
+    return (
+      this.quizData.questions[this.currentQuestionIndex - 1]?.questionId ?? null
+    );
   }
 
   // add player in Game object

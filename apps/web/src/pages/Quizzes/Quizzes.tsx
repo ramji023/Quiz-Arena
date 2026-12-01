@@ -1,27 +1,32 @@
 import QuizCard from "@repo/ui/components/ui/QuizCard";
 import { motion } from "motion/react";
-import { useAuthStore } from "../../stores/authStore";
-import { useGetAllQuiz } from "../../queries/reactQueries";
+import {
+  useGetFeaturedArenas,
+  useGetLibrary,
+  useToggleSave,
+  type LibrarySort,
+} from "../../queries/reactQueries";
 import { Link, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSocketStore from "../../stores/socketStore";
 import useWebsocket from "../../hooks/useWebsocket";
 import ReconnectBox from "../playerGame/ReconnectBox";
 import useShowLoader from "../../hooks/useShowLoader";
 import QuizCardSkeleton from "../LoadingComponents/CardSkeleton";
-import ErrorPage from "../ErrorPages/ErrorPage";
 import useErrorStore from "../../stores/errorStore";
 import useSuccessStore from "../../stores/SuccessStore";
-import { ArrowDownWideNarrow, MoveRight, Play } from "lucide-react";
+import { MoveRight, X } from "lucide-react";
+import ArenaCard, { ArenaCardPlaceholder } from "../../components/ArenaCard";
+import useStartHosting from "../../hooks/useStartHosting";
+import { api } from "../../utils/axiosInterceptor";
+import useListParams from "../../hooks/useListParams";
+import DifficultyTabs from "../../components/list/DifficultyTabs";
+import SortSelect from "../../components/list/SortSelect";
+import Pagination from "../../components/list/Pagination";
 export default function Quizzes() {
   const navigate = useNavigate();
-  // function to set error from useErrorStore
-  const setError = useErrorStore((s) => s.setError);
   // function to set the success message from useSuccessStore
   const setMessage = useSuccessStore((s) => s.setMessage);
-  // call react query to get all the quizzes
-  const rawQuery = useGetAllQuiz();
-  const { data, isLoading, error } = useShowLoader(rawQuery, 500);
 
   // <--- game logic if host refresh the game page or click to back button by mistake --------->
   // get the states from useSocketStore
@@ -91,94 +96,220 @@ export default function Quizzes() {
 
   // <----------------------    game logic   ------------------------------------------------>
 
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.98 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
+    >
+      <div className="text-text-body py-3">
+        <SubSection />
+        <FeaturedQuizzes />
+        <QuizLibrary />
+        {openReconnectBox && (
+          <ReconnectBox
+            closeBox={() => setOpenReconnectBox(false)}
+            setwsURl={(url: string) => setWsUrl(url)}
+          />
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+const SORT_OPTIONS: { value: LibrarySort; label: string }[] = [
+  { value: "popular", label: "Most Played" },
+  { value: "newest", label: "Newest" },
+  { value: "rated", label: "Highest Rated" },
+];
+const LIBRARY_SORTS = ["popular", "newest", "rated"] as const;
+const PAGE_SIZE = 12;
+
+// "The Quizzes Library": difficulty tabs, sort, bookmark, pagination (state lives in the URL)
+function QuizLibrary() {
+  const navigate = useNavigate();
+  const setError = useErrorStore((s) => s.setError);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const list = useListParams({ sorts: LIBRARY_SORTS });
+  const rawQuery = useGetLibrary({
+    page: list.page,
+    difficulty: list.difficulty,
+    sort: list.sort,
+    q: list.q || undefined,
+    limit: PAGE_SIZE,
+  });
+  const { data, isLoading, error, isPlaceholderData, refetch } = useShowLoader(
+    rawQuery,
+    500,
+  );
+  const toggleSave = useToggleSave();
+  const { page, setPage } = list;
+
+  // page number beyond the last page (e.g. hand-edited URL) -> go to last page
+  const totalPages = data?.meta.totalPages;
+  useEffect(() => {
+    if (totalPages && page > totalPages) setPage(totalPages);
+  }, [totalPages, page, setPage]);
+
+  // bring the library header back into view when the page changes
+  const lastPage = useRef(page);
+  useEffect(() => {
+    if (lastPage.current === page) return;
+    lastPage.current = page;
+    headerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [page]);
+
   // handle navigation when user click to button see details
   function navigation(id: string) {
     navigate(`/home/quiz/${id}`);
   }
-  // if quizzes are processing then show quiz card skeleton
-  if (isLoading) {
-    return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 py-6">
-        {[...Array(8)].map((_, i) => (
-          <QuizCardSkeleton key={i} />
-        ))}
-      </div>
+
+  // bookmark / un-bookmark (optimistic, rolled back on error)
+  function handleToggleSave(quizId: string, save: boolean) {
+    toggleSave.mutate(
+      { quizId, save },
+      {
+        onError: () =>
+          setError(
+            "notification",
+            "Server Error",
+            save ? "Couldn't save this quiz" : "Couldn't remove this quiz",
+          ),
+      },
     );
-  }
-  // if there is anything wrong then show error to user
-  if (error) {
-    setError(
-      "page",
-      "Server Error",
-      "Something went wrong while processing Quizzes",
-    );
-    return <ErrorPage />;
   }
 
-  if (data) {
-    return (
-      <>
-        <motion.div
-          initial={{ opacity: 0, scale: 0.98 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.3, ease: "easeOut" }}
-        >
-          <div className="text-text-body py-3">
-            <SubSection />
-            <FeaturedQuizzes />
-            <div className="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-4">
-              <h3 className="text-2xl font-logo-secondary italic font-bold text-primary">
-                The Quizzes Library
-              </h3>
-              <div className="flex items-center gap-4 bg-[#f0eee5] p-1 rounded-2xl">
-                <button className="px-6 py-2 bg-primary text-white rounded-xl text-sm font-bold">
-                  All
-                </button>
-                <button className="px-6 py-2  text-[#504448]/70 hover:text-primary rounded-xl text-sm font-bold transition-colors">
-                  Easy
-                </button>
-                <button className="px-6 py-2  text-[#504448]/70 hover:text-primary rounded-xl text-sm font-bold transition-colors">
-                  Medium
-                </button>
-                <button className="px-6 py-2  text-[#504448]/70 hover:text-primary rounded-xl text-sm font-bold transition-colors">
-                  Hard
-                </button>
-              </div>
-              <div className="flex items-center gap-2 text-[#504448] text-sm font-bold">
-                <span>
-                  <ArrowDownWideNarrow />
-                </span>
-                <span>Sort by:</span>
-                <select
-                  name=""
-                  id=""
-                  className="bg-transparent border-none focus:ring-0 text-primary font-black cursor-pointer p-0"
-                >
-                  <option value="">Most Played</option>
-                  <option value="">Newest</option>
-                  <option value="">Highest Rated</option>
-                </select>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {data.map((quiz, index) => (
-                <QuizCard key={index} quiz={quiz} navigation={navigation} />
-              ))}
-            </div>
-            {openReconnectBox && (
-              <ReconnectBox
-                closeBox={() => setOpenReconnectBox(false)}
-                setwsURl={(url: string) => setWsUrl(url)}
+  const isFiltered = list.difficulty !== "all" || !!list.q;
+
+  return (
+    <>
+      <div
+        ref={headerRef}
+        className="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-4 scroll-mt-6"
+      >
+        <h3 className="text-2xl font-logo-secondary italic font-bold text-primary">
+          The Quizzes Library
+        </h3>
+        <DifficultyTabs value={list.difficulty} onChange={list.setDifficulty} />
+        <SortSelect
+          value={list.sort}
+          options={SORT_OPTIONS}
+          onChange={list.setSort}
+        />
+      </div>
+
+      {list.q && (
+        <div className="flex items-center gap-2 -mt-6 mb-8 text-sm text-[#504448]">
+          <span>
+            Results for{" "}
+            <span className="font-bold text-primary">"{list.q}"</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => list.setQuery("")}
+            aria-label="Clear search"
+            className="flex items-center gap-1 px-3 py-1 rounded-full bg-[#f0eee5] text-primary font-bold hover:bg-[#e4e3da] transition-colors"
+          >
+            <X className="w-3.5 h-3.5" /> Clear
+          </button>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          {[...Array(6)].map((_, i) => (
+            <QuizCardSkeleton key={i} />
+          ))}
+        </div>
+      ) : error && !data ? (
+        <div className="text-center py-16">
+          <p className="text-xl text-primary font-bold mb-2">
+            Couldn't load the quiz library
+          </p>
+          <p className="text-[#504448] mb-6">
+            Something went wrong on our side.
+          </p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="bg-primary text-white px-6 py-3 rounded-xl font-bold hover:opacity-90 transition-opacity"
+          >
+            Try again
+          </button>
+        </div>
+      ) : data && data.data.length === 0 ? (
+        <div className="text-center py-16">
+          <p className="text-2xl text-primary font-logo-secondary font-bold mb-2">
+            {isFiltered ? "No quizzes match your filters" : "No quizzes yet"}
+          </p>
+          <p className="text-[#504448] mb-6">
+            {isFiltered
+              ? "Try a different difficulty or search term."
+              : "Be the first to create one!"}
+          </p>
+          {isFiltered && (
+            <button
+              type="button"
+              onClick={list.reset}
+              className="bg-primary text-white px-6 py-3 rounded-xl font-bold hover:opacity-90 transition-opacity"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      ) : data ? (
+        <>
+          <div
+            aria-busy={isPlaceholderData}
+            className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 transition-opacity ${
+              isPlaceholderData ? "opacity-60 pointer-events-none" : ""
+            }`}
+          >
+            {data.data.map((quiz) => (
+              <QuizCard
+                key={quiz.id}
+                quiz={quiz}
+                navigation={navigation}
+                onToggleSave={handleToggleSave}
               />
-            )}
+            ))}
           </div>
-        </motion.div>
-      </>
-    );
-  }
+          <Pagination
+            meta={data.meta}
+            onPageChange={setPage}
+            itemLabel="quizzes"
+            className="mt-10 rounded-xl"
+          />
+        </>
+      ) : null}
+    </>
+  );
 }
 
 function SubSection() {
+  const navigate = useNavigate();
+  const setError = useErrorStore((s) => s.setError);
+  const { startHosting, pendingId } = useStartHosting();
+  const [picking, setPicking] = useState(false);
+
+  // Start Quick Play: random quiz (this week's arenas first) -> theme selection
+  async function quickPlay() {
+    if (picking || pendingId) return;
+    setPicking(true);
+    try {
+      const response = await api.get("/api/v1/quiz/quick-play");
+      await startHosting(response.data.data.quizId);
+    } catch {
+      setError(
+        "notification",
+        "Quick Play",
+        "No quizzes are available to play yet. Create one first!",
+      );
+    } finally {
+      setPicking(false);
+    }
+  }
+
   return (
     <>
       <div className="mb-16 grid grid-col-1 lg:grid-cols-2 gap-8 items-center">
@@ -193,10 +324,19 @@ function SubSection() {
             the leagues.
           </h1>
           <div className="flex flex-wrap gap-4">
-            <button className="bg-pink text-white px-8 py-4 rounded-xl font-bold text-lg hover:shadow-lg transition-all active:scale-95">
-              Start Quick Play
+            <button
+              type="button"
+              onClick={quickPlay}
+              disabled={picking || !!pendingId}
+              className="bg-pink text-white px-8 py-4 rounded-xl font-bold text-lg hover:shadow-lg transition-all active:scale-95 disabled:opacity-70"
+            >
+              {picking || pendingId ? "Picking a quiz..." : "Start Quick Play"}
             </button>
-            <button className="bg-primary text-[#e7e3ce] px-8 py-4 rounded-xl font-bold text-lg hover:opacity-90 transition-all active:scale-95">
+            <button
+              type="button"
+              onClick={() => navigate("/home/leagues")}
+              className="bg-primary text-[#e7e3ce] px-8 py-4 rounded-xl font-bold text-lg hover:opacity-90 transition-all active:scale-95"
+            >
               View Leagues
             </button>
           </div>
@@ -207,6 +347,7 @@ function SubSection() {
 }
 
 function FeaturedQuizzes() {
+  const { data, isLoading, error } = useGetFeaturedArenas();
   return (
     <>
       <section className="mt-10 mb-16">
@@ -215,7 +356,7 @@ function FeaturedQuizzes() {
             Featured Arenas
           </h3>
           <Link
-            to="#"
+            to="/home/arenas"
             className="text-sm font-bold text-text-body-variant hover:text-pink transition-colors flex items-center gap-1"
           >
             View All{" "}
@@ -225,110 +366,27 @@ function FeaturedQuizzes() {
           </Link>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <FeaturedQuizCard />
-          <FeaturedQuizCard_2 />
-          <FeaturedQuizCard_3 />
+          {isLoading ? (
+            [0, 1, 2].map((i) => <ArenaCardPlaceholder key={i} />)
+          ) : error ? (
+            <div className="lg:col-span-3">
+              <ArenaCardPlaceholder message="Couldn't load this week's arenas. Please refresh." />
+            </div>
+          ) : !data || data.length === 0 ? (
+            <div className="lg:col-span-3">
+              <ArenaCardPlaceholder message="This week's arenas are being prepared. Check back soon!" />
+            </div>
+          ) : (
+            data.map((arena, index) => (
+              <ArenaCard
+                key={arena.id}
+                arena={arena}
+                variant={index % 2 === 1 ? "light" : "pink"}
+              />
+            ))
+          )}
         </div>
       </section>
-    </>
-  );
-}
-
-function FeaturedQuizCard() {
-  return (
-    <>
-      <div className="group relative h-80 rounded-xl overflow-hidden shadow-xl hover:scale-[1.02] transition-transform duration-500">
-        <img
-          src="https://lh3.googleusercontent.com/aida-public/AB6AXuA_BSNe160g8YJ4X5OAMg4E6B1lLtgn-3LyN88onrHVGn40TdAfkuZdaOuoNfLJruZRDW_bR_sglMzEBmm0kCEfqfFzLOTPGlwD8_tZmsfAI46WqsvS7OFoZpiaUxwWvL2CAe22ZfaEbimwowgxT7uS0gmeKF8PDMr1aESI1fpCvzdBgjTczE-EFPZWwnKLKIVqD9JgzYW4Po_htWma1d5ALzskQWinbEpjFjGoJd_2zfq5PboE9ylNTS9CiSP5QEkARYG5hKxCOwE"
-          alt=""
-          className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-primary via-primary/40 to-transparent"></div>
-        <div className="absolute bottom-0 left-0 p-8 w-full">
-          <span className="px-3 py-1 bg-pink text-white text-[10px] font-bold uppercase rounded-full mb-3 inline-block tracking-widest">
-            Premium elite
-          </span>
-          <h4 className="text-2xl font-bold text-[#e7e3c3] mb-2">
-            History Of Digital Art
-          </h4>
-          <p className="text-[#e7e3c3]/70 text-sm mb-6 line-clamp-2">
-            Explore the evolution of pixels to generative masterpieces in this
-            deep dive.
-          </p>
-          <button className="bg-pink text-white px-6 py-3 rounded-full text-sm font-bold flex items-center gap-2 transition-all hover:shadow-[0_0_20px_rgba(255,49,159,0.4)]">
-            Play Arena{" "}
-            <span>
-              <Play className="w-4 h-4 fill-white" />
-            </span>
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function FeaturedQuizCard_2() {
-  return (
-    <>
-      <div className="group relative h-80 rounded-xl overflow-hidden shadow-xl hover:scale-[1.02] transition-transform duration-500">
-        <img
-          src="https://lh3.googleusercontent.com/aida-public/AB6AXuA_BSNe160g8YJ4X5OAMg4E6B1lLtgn-3LyN88onrHVGn40TdAfkuZdaOuoNfLJruZRDW_bR_sglMzEBmm0kCEfqfFzLOTPGlwD8_tZmsfAI46WqsvS7OFoZpiaUxwWvL2CAe22ZfaEbimwowgxT7uS0gmeKF8PDMr1aESI1fpCvzdBgjTczE-EFPZWwnKLKIVqD9JgzYW4Po_htWma1d5ALzskQWinbEpjFjGoJd_2zfq5PboE9ylNTS9CiSP5QEkARYG5hKxCOwE"
-          alt=""
-          className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-primary via-primary/40 to-transparent"></div>
-        <div className="absolute bottom-0 left-0 p-8 w-full">
-          <span className="px-3 py-1 bg-secondary-container text-primary text-[10px] font-bold uppercase rounded-full mb-3 inline-block tracking-widest">
-            Premium elite
-          </span>
-          <h4 className="text-2xl font-bold text-[#e7e3c3] mb-2">
-            History Of Digital Art
-          </h4>
-          <p className="text-[#e7e3c3]/70 text-sm mb-6 line-clamp-2">
-            Explore the evolution of pixels to generative masterpieces in this
-            deep dive.
-          </p>
-          <button className="bg-secondary-container text-primary px-6 py-3 rounded-full text-sm font-bold flex items-center gap-2 transition-all hover:shadow-[0_0_20px_rgba(255,49,159,0.4)]">
-            Play Arena{" "}
-            <span>
-              <Play className="w-4 h-4 fill-primary" />
-            </span>
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function FeaturedQuizCard_3() {
-  return (
-    <>
-      <div className="group relative h-80 rounded-xl overflow-hidden shadow-xl hover:scale-[1.02] transition-transform duration-500">
-        <img
-          src="https://lh3.googleusercontent.com/aida-public/AB6AXuA_BSNe160g8YJ4X5OAMg4E6B1lLtgn-3LyN88onrHVGn40TdAfkuZdaOuoNfLJruZRDW_bR_sglMzEBmm0kCEfqfFzLOTPGlwD8_tZmsfAI46WqsvS7OFoZpiaUxwWvL2CAe22ZfaEbimwowgxT7uS0gmeKF8PDMr1aESI1fpCvzdBgjTczE-EFPZWwnKLKIVqD9JgzYW4Po_htWma1d5ALzskQWinbEpjFjGoJd_2zfq5PboE9ylNTS9CiSP5QEkARYG5hKxCOwE"
-          alt=""
-          className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-primary via-primary/40 to-transparent"></div>
-        <div className="absolute bottom-0 left-0 p-8 w-full">
-          <span className="px-3 py-1 bg-pink text-white text-[10px] font-bold uppercase rounded-full mb-3 inline-block tracking-widest">
-            Premium elite
-          </span>
-          <h4 className="text-2xl font-bold text-[#e7e3c3] mb-2">
-            History Of Digital Art
-          </h4>
-          <p className="text-[#e7e3c3]/70 text-sm mb-6 line-clamp-2">
-            Explore the evolution of pixels to generative masterpieces in this
-            deep dive.
-          </p>
-          <button className="bg-pink text-white px-6 py-3 rounded-full text-sm font-bold flex items-center gap-2 transition-all hover:shadow-[0_0_20px_rgba(255,49,159,0.4)]">
-            Play Arena{" "}
-            <span>
-              <Play className="w-4 h-4 fill-white" />
-            </span>
-          </button>
-        </div>
-      </div>
     </>
   );
 }

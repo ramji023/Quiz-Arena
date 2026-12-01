@@ -12,9 +12,14 @@ model User {
   username      String
   email         String          @unique
   password      String
+  role          Role            @default(user)
+  league        League? // last league announced to the user (null = not assigned yet)
+  createdAt     DateTime        @default(now())
   quizzes       Quiz[]
   hostedQuizzes HostedQuizzes[]
   savedQuizs    SavedQuiz[]
+  notifications Notification[]
+  quizRatings   QuizRating[]
 }
 
 model Quiz {
@@ -26,10 +31,19 @@ model Quiz {
   questions     Question[]
   createdBy     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId        String
+  arena         Arena?          @relation(fields: [arenaId], references: [id], onDelete: SetNull)
+  arenaId       String?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   hostedQuizzes HostedQuizzes[]
   savedQuizs    SavedQuiz[]
+  ratings       QuizRating[]
+  ratingAvg     Float           @default(0) // denormalized for "Highest Rated" sort
+  ratingCount   Int             @default(0)
+
+  @@index([arenaId])
+  @@index([userId, createdAt])
+  @@index([difficulty, createdAt])
 }
 
 model Question {
@@ -52,22 +66,33 @@ model Option {
 }
 
 model HostedQuizzes {
-  id         String       @id @default(uuid())
-  quiz_id    Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  quizId     String
-  start_date DateTime     @default(now())
-  hostedBy   User         @relation(fields: [hostId], references: [id], onDelete: Cascade)
-  hostId     String
-  players    QuizPlayer[]
+  id             String        @id @default(uuid())
+  quiz_id        Quiz          @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  quizId         String
+  start_date     DateTime      @default(now())
+  hostedBy       User          @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  hostId         String
+  players        QuizPlayer[]
+  status         SessionStatus @default(live)
+  endedAt        DateTime?
+  totalPoints    Int?
+  totalQuestions Int?
+  shareToken     String?       @unique
+  answersTracked Boolean       @default(true) // false for sessions played before correct/answered counts were recorded
+
+  @@index([hostId, start_date])
+  @@index([status])
 }
 
 model QuizPlayer {
-  id           String        @id @default(uuid())
-  host_quiz    HostedQuizzes @relation(fields: [host_quiz_id], references: [id], onDelete: Cascade)
-  host_quiz_id String
-  playerId     String
-  fullName     String
-  score        Int
+  id             String        @id @default(uuid())
+  host_quiz      HostedQuizzes @relation(fields: [host_quiz_id], references: [id], onDelete: Cascade)
+  host_quiz_id   String
+  playerId       String
+  fullName       String
+  score          Int
+  correctAnswers Int           @default(0)
+  answeredCount  Int           @default(0) // questions answered (for completion rate)
 
   @@unique([host_quiz_id, playerId])
 }
@@ -78,10 +103,78 @@ model SavedQuiz {
   quizId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId String
+
+  @@unique([userId, quizId])
+}
+
+model QuizRating {
+  id        String   @id @default(uuid())
+  quiz      Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  quizId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  value     Int // 1..5
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([quizId, userId])
+}
+
+model Arena {
+  id          String   @id @default(uuid())
+  title       String
+  description String
+  thumbnail   String?
+  weekKey     String
+  slot        Int
+  quizzes     Quiz[]
+  createdAt   DateTime @default(now())
+
+  @@unique([weekKey, slot])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  type      NotificationType
+  title     String
+  body      String
+  link      String?
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, read, createdAt])
 }
 
 enum Difficulty {
   easy
   medium
   hard
+}
+
+enum League {
+  bronze
+  silver
+  gold
+  platinum
+  diamond
+}
+
+enum Role {
+  user
+  system
+}
+
+enum SessionStatus {
+  live
+  ended
+}
+
+enum NotificationType {
+  ARENA_DROP
+  LEAGUE_CHANGE
+  QUIZ_HOSTED
+  QUIZ_SAVED
+  SESSION_RESULTS
 }

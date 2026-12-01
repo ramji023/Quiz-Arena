@@ -6,6 +6,8 @@ export default class User {
   fullName: string;
   type: "host" | "player";
   score?: number;
+  correctAnswers: number; // questions answered correctly (players only)
+  answeredQuestions: Set<string>; // questionIds already answered (one answer per question)
   // if first time user join game
   constructor(
     socket: WebSocket,
@@ -16,6 +18,8 @@ export default class User {
     this.socket = socket;
     this.fullName = fullName;
     this.type = type;
+    this.correctAnswers = 0;
+    this.answeredQuestions = new Set();
     if (type === "host") {
       this.id = hostId as string;
     } else {
